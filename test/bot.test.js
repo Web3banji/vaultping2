@@ -8,7 +8,7 @@ import { Bot } from 'grammy';
 process.env.NODE_ENV = 'development';
 process.env.ALLOW_LOCAL_FALLBACK = 'true';
 process.env.TELEGRAM_BOT_TOKEN = 'test-token-12345';
-process.env.OWNER_TELEGRAM_ID = '123456789';
+process.env.TELEGRAM_OWNER_ID = '123456789';
 process.env.ONECLAW_API_URL = 'http://mock-invalid-url';  // Force 1Claw to fail
 
 const { vaultPingBot } = await import('../src/bot/index.js');

@@ -5,6 +5,8 @@ import { Bot } from 'grammy';
 import { config, validateConfig, isProduction, getOwnerId } from '../config/index.js';
 import { oneclaw } from '../services/oneclaw.js';
 import { getRandomQuote } from '../services/quotes.js';
+import { reminderService, DEFAULT_TIMEZONE, REPEAT_INTERVALS } from '../services/reminders.js';
+import { healthService } from '../services/health.js';
 
 class VaultPingBot {
   constructor() {
@@ -128,6 +130,11 @@ class VaultPingBot {
       }
     });
 
+    // Callback query handler for inline buttons
+    this.bot.on('callback_query:data', async (ctx) => {
+      await this.handleCallbackQuery(ctx);
+    });
+
     // Error handling
     this.bot.catch((err) => {
       console.error('Bot error:', err.message);
@@ -148,7 +155,11 @@ class VaultPingBot {
         `/status — Check vault connection status\n` +
         `/secrets — List your credentials\n` +
         `/add — Add a new credential\n` +
-        `/delete — Delete a credential`
+        `/delete — Delete a credential\n` +
+        `/remind — Create a rotation reminder\n` +
+        `/reminders — List your reminders\n` +
+        `/due — Show due and overdue reminders\n` +
+        `/health — Show security health score`
       );
     });
 
@@ -163,7 +174,11 @@ class VaultPingBot {
         `/status — Check vault connection status\n` +
         `/secrets — List your credentials\n` +
         `/add — Add a new credential\n` +
-        `/delete — Delete a credential\n\n` +
+        `/delete — Delete a credential\n` +
+        `/remind — Create a rotation reminder\n` +
+        `/reminders — List your reminders\n` +
+        `/due — Show due and overdue reminders\n` +
+        `/health — Show security health score\n\n` +
         `_Powered by 1Claw for secure secret management_`,
         { parse_mode: 'Markdown' }
       );
@@ -199,6 +214,37 @@ class VaultPingBot {
     this.bot.command('delete', this.ownerOnly(), async (ctx) => {
       await this.startDeleteCredential(ctx);
     });
+
+    // /remind - Create rotation reminder (owner only)
+    this.bot.command('remind', this.ownerOnly(), async (ctx) => {
+      await this.startCreateReminder(ctx);
+    });
+
+    // /reminders - List reminders (owner only)
+    this.bot.command('reminders', this.ownerOnly(), async (ctx) => {
+      await this.listReminders(ctx);
+    });
+
+    // /due - Show due and overdue reminders (owner only)
+    this.bot.command('due', this.ownerOnly(), async (ctx) => {
+      await this.showDueReminders(ctx);
+    });
+
+    // /health - Show security health score (owner only)
+    this.bot.command('health', this.ownerOnly(), async (ctx) => {
+      await this.showHealth(ctx);
+    });
+
+    // /cancel - Cancel current conversation
+    this.bot.command('cancel', async (ctx) => {
+      const state = this.getState(ctx.from.id);
+      if (state) {
+        this.setState(ctx.from.id, null);
+        await ctx.reply('Conversation cancelled.');
+      } else {
+        await ctx.reply('No active conversation to cancel.');
+      }
+    });
   }
 
   async showDashboard(ctx) {
@@ -206,6 +252,7 @@ class VaultPingBot {
       const isAvailable = await oneclaw.isAvailable();
       let vaultStatus = '❌ Disconnected';
       let secretCount = 0;
+      let activeReminders = 0;
 
       if (isAvailable) {
         vaultStatus = '✅ Connected';
@@ -217,15 +264,37 @@ class VaultPingBot {
         }
       }
 
+      try {
+        const reminders = await reminderService.getReminders(ctx.from.id, 'active');
+        activeReminders = reminders.length;
+      } catch {
+        activeReminders = 0;
+      }
+
+      // Get health summary
+      let healthSummary = '';
+      try {
+        const health = await healthService.getHealthSummary(ctx.from.id);
+        healthSummary = healthService.formatHealthSummary(health);
+      } catch {
+        healthSummary = '🔍 Health: Unable to calculate';
+      }
+
       await ctx.reply(
         `📊 *${config.bot.name} Dashboard*\n\n` +
         `Vault: ${vaultStatus}\n` +
-        `Credentials: ${secretCount}\n\n` +
+        `Credentials: ${secretCount}\n` +
+        `Active Reminders: ${activeReminders}\n\n` +
+        `${healthSummary}\n\n` +
         `Quick actions:\n` +
         `/status — Detailed vault status\n` +
         `/secrets — View all credentials\n` +
         `/add — Add new credential\n` +
-        `/delete — Remove credential`,
+        `/delete — Remove credential\n` +
+        `/remind — Create rotation reminder\n` +
+        `/reminders — View reminders\n` +
+        `/due — Check due reminders\n` +
+        `/health — Full health report`,
         { parse_mode: 'Markdown' }
       );
     } catch (error) {
@@ -362,6 +431,143 @@ class VaultPingBot {
   }
 
   /**
+   * Handle callback queries from inline buttons
+   */
+  async handleCallbackQuery(ctx) {
+    const data = ctx.callbackQuery.data;
+    const userId = ctx.from.id;
+
+    // Verify ownership
+    if (!this.isOwner(ctx)) {
+      await ctx.answerCallbackQuery('Unauthorized');
+      return;
+    }
+
+    try {
+      if (data.startsWith('reminder_complete:')) {
+        const reminderId = data.split(':')[1];
+        await this.handleReminderComplete(ctx, userId, reminderId);
+      } else if (data.startsWith('reminder_snooze:')) {
+        const reminderId = data.split(':')[1];
+        await this.handleReminderSnooze(ctx, userId, reminderId);
+      } else if (data.startsWith('reminder_cancel:')) {
+        const reminderId = data.split(':')[1];
+        await this.handleReminderCancel(ctx, userId, reminderId);
+      } else if (data.startsWith('reminder_delete:')) {
+        const reminderId = data.split(':')[1];
+        await this.handleReminderDelete(ctx, userId, reminderId);
+      } else if (data.startsWith('reminder_view:')) {
+        const reminderId = data.split(':')[1];
+        await this.handleReminderView(ctx, userId, reminderId);
+      }
+
+      await ctx.answerCallbackQuery();
+    } catch (error) {
+      console.error('Callback query error:', error.message);
+      await ctx.answerCallbackQuery('Error processing request');
+    }
+  }
+
+  async handleReminderComplete(ctx, userId, reminderId) {
+    const result = await reminderService.completeReminder(userId, reminderId);
+    
+    if (result.success) {
+      const reminder = result.reminder;
+      let message = `✅ *Rotation Completed*\n\n`;
+      message += `Credential: \`${reminder.credentialName}\`\n`;
+      message += `Marked as rotated on ${new Date().toLocaleDateString()}\n`;
+      
+      if (reminder.repeatInterval) {
+        const nextDue = reminderStorage.findReminder(userId, reminderId);
+        if (nextDue && nextDue.dueDate !== reminder.dueDate) {
+          message += `\nNext rotation due: ${new Date(nextDue.dueDate).toLocaleDateString()}`;
+        }
+      }
+      
+      await ctx.editMessageText(message, { parse_mode: 'Markdown' });
+    } else {
+      await ctx.editMessageText(`❌ Failed: ${result.error}`);
+    }
+  }
+
+  async handleReminderSnooze(ctx, userId, reminderId) {
+    const result = await reminderService.snoozeReminder(userId, reminderId, 1);
+    
+    if (result.success) {
+      const reminder = result.reminder;
+      const snoozedUntil = new Date(reminder.snoozedUntil).toLocaleDateString();
+      await ctx.editMessageText(
+        `⏰ *Reminder Snoozed*\n\n` +
+        `Credential: \`${reminder.credentialName}\`\n` +
+        `Will remind again on ${snoozedUntil}`,
+        { parse_mode: 'Markdown' }
+      );
+    } else {
+      await ctx.editMessageText(`❌ Failed: ${result.error}`);
+    }
+  }
+
+  async handleReminderCancel(ctx, userId, reminderId) {
+    const result = await reminderService.cancelReminder(userId, reminderId);
+    
+    if (result.success) {
+      await ctx.editMessageText('❌ Reminder cancelled.');
+    } else {
+      await ctx.editMessageText(`❌ Failed: ${result.error}`);
+    }
+  }
+
+  async handleReminderDelete(ctx, userId, reminderId) {
+    const success = await reminderService.deleteReminder(userId, reminderId);
+    
+    if (success) {
+      await ctx.editMessageText('🗑️ Reminder deleted.');
+    } else {
+      await ctx.editMessageText('❌ Reminder not found.');
+    }
+  }
+
+  async handleReminderView(ctx, userId, reminderId) {
+    const reminder = await reminderService.getReminder(userId, reminderId);
+    
+    if (!reminder) {
+      await ctx.editMessageText('Reminder not found.');
+      return;
+    }
+
+    const formatted = reminderService.formatReminder(reminder);
+    
+    let message = `📋 *Reminder Details*\n\n`;
+    message += `Credential: \`${reminder.credentialName}\`\n`;
+    message += `Status: ${formatted.icon} ${formatted.status}\n`;
+    message += `Due Date: ${formatted.dueDate}\n`;
+    message += `Repeat: ${formatted.repeat}\n`;
+    
+    if (reminder.description) {
+      message += `Description: ${reminder.description}\n`;
+    }
+    
+    if (reminder.completedAt) {
+      message += `Completed: ${new Date(reminder.completedAt).toLocaleDateString()}\n`;
+    }
+
+    const keyboard = {
+      inline_keyboard: [
+        [
+          { text: '✅ Mark Rotated', callback_data: `reminder_complete:${reminder.id}` },
+          { text: '⏰ Snooze 1 Day', callback_data: `reminder_snooze:${reminder.id}` }
+        ],
+        [
+          { text: '❌ Cancel', callback_data: `reminder_cancel:${reminder.id}` },
+          { text: '🗑️ Delete', callback_data: `reminder_delete:${reminder.id}` }
+        ]
+      ]
+    };
+
+    await ctx.editMessageText(message, { parse_mode: 'Markdown', reply_markup: keyboard });
+  }
+
+  /**
    * Handle conversation flows for multi-step commands
    */
   async handleConversation(ctx) {
@@ -370,7 +576,14 @@ class VaultPingBot {
       return false;
     }
 
-    // Handle waiting for credential name
+    // Handle /cancel command during conversation
+    if (ctx.message.text === '/cancel') {
+      this.setState(ctx.from.id, null);
+      await ctx.reply('Conversation cancelled.');
+      return true;
+    }
+
+    // Handle waiting for credential name (add credential)
     if (state.step === 'waiting_for_name') {
       const name = ctx.message.text.trim();
       if (!name) {
@@ -453,7 +666,299 @@ class VaultPingBot {
       return true;
     }
 
+    // ===== REMINDER CONVERSATION FLOWS =====
+
+    // Handle waiting for credential name (create reminder)
+    if (state.step === 'remind_waiting_credential') {
+      const credentialName = ctx.message.text.trim();
+      if (!credentialName) {
+        await ctx.reply('Credential name cannot be empty. Please try again:');
+        return true;
+      }
+
+      // Verify credential exists in vault
+      try {
+        const secrets = await oneclaw.listSecrets();
+        const exists = secrets.some(s => 
+          s.path.split('/').pop() === credentialName || s.path === `vaultping/${credentialName}`
+        );
+        
+        if (!exists) {
+          await ctx.reply(
+            `⚠️ Credential "${credentialName}" not found in vault.\n` +
+            `Please check the name or use /secrets to see available credentials.`
+          );
+          return true;
+        }
+      } catch {
+        // If we can't verify, continue anyway
+      }
+
+      this.setState(ctx.from.id, { 
+        step: 'remind_waiting_date', 
+        credentialName 
+      });
+      
+      await ctx.reply(
+        `⏰ *Create Reminder for: ${credentialName}*\n\n` +
+        `Enter the rotation due date. Supported formats:\n` +
+        `• YYYY-MM-DD (e.g., 2026-12-20)\n` +
+        `• DD Month YYYY (e.g., 20 December 2026)\n` +
+        `• In N days/weeks/months (e.g., "in 30 days", "in 3 months")\n\n` +
+        `Example: 2026-12-20`,
+        { parse_mode: 'Markdown' }
+      );
+      return true;
+    }
+
+    // Handle waiting for due date
+    if (state.step === 'remind_waiting_date') {
+      const dateInput = ctx.message.text.trim();
+      const parsedDate = reminderService.parseDate(dateInput);
+      
+      if (!parsedDate) {
+        await ctx.reply(
+          `❌ Invalid date format. Please try again.\n` +
+          `Supported: YYYY-MM-DD, "20 December 2026", "in 30 days"`
+        );
+        return true;
+      }
+
+      const validation = reminderService.validateDate(parsedDate);
+      if (!validation.valid) {
+        await ctx.reply(`❌ ${validation.error}. Please try again.`);
+        return true;
+      }
+
+      this.setState(ctx.from.id, { 
+        step: 'remind_waiting_repeat', 
+        credentialName: state.credentialName,
+        dueDate: parsedDate
+      });
+      
+      await ctx.reply(
+        `📅 *Due Date Set: ${parsedDate.toLocaleDateString()}*\n\n` +
+        `Repeat interval? (optional)\n` +
+        `Options:\n` +
+        `• daily\n` +
+        `• weekly\n` +
+        `• monthly\n` +
+        `• quarterly (every 3 months)\n` +
+        `• yearly\n` +
+        `• custom N (e.g., "custom 45" for 45 days)\n` +
+        `• none (one-time reminder)\n\n` +
+        `Reply with option or "none":`,
+        { parse_mode: 'Markdown' }
+      );
+      return true;
+    }
+
+    // Handle waiting for repeat interval
+    if (state.step === 'remind_waiting_repeat') {
+      const input = ctx.message.text.trim().toLowerCase();
+      let repeatInterval = null;
+      let customDays = null;
+
+      if (input === 'none' || input === 'no' || input === '') {
+        repeatInterval = null;
+      } else if (Object.values(REPEAT_INTERVALS).includes(input)) {
+        repeatInterval = input;
+      } else if (input.startsWith('custom')) {
+        const match = input.match(/custom\s+(\d+)/);
+        if (match) {
+          customDays = parseInt(match[1], 10);
+          repeatInterval = REPEAT_INTERVALS.CUSTOM;
+        } else {
+          await ctx.reply('Invalid custom format. Use "custom N" (e.g., "custom 45").');
+          return true;
+        }
+      } else {
+        await ctx.reply(
+          `Invalid option. Choose from: daily, weekly, monthly, quarterly, yearly, custom N, or none.`
+        );
+        return true;
+      }
+
+      this.setState(ctx.from.id, { 
+        step: 'remind_waiting_description', 
+        credentialName: state.credentialName,
+        dueDate: state.dueDate,
+        repeatInterval,
+        customDays
+      });
+      
+      await ctx.reply(
+        `🔄 *Repeat: ${repeatInterval ? (customDays ? `Every ${customDays} days` : repeatInterval) : 'None (one-time)'}*\n\n` +
+        `Optional description/note for this reminder:\n` +
+        `(Reply with text or "none" to skip)`,
+        { parse_mode: 'Markdown' }
+      );
+      return true;
+    }
+
+    // Handle waiting for description
+    if (state.step === 'remind_waiting_description') {
+      const description = ctx.message.text.trim().toLowerCase() === 'none' ? '' : ctx.message.text.trim();
+      
+      // Create the reminder
+      try {
+        const reminder = await reminderService.createReminder(ctx.from.id, {
+          credentialName: state.credentialName,
+          dueDate: state.dueDate,
+          repeatInterval: state.repeatInterval,
+          customDays: state.customDays,
+          description
+        });
+        
+        this.setState(ctx.from.id, null);
+        
+        const formatted = reminderService.formatReminder(reminder);
+        
+        await ctx.reply(
+          `✅ *Rotation Reminder Created*\n\n` +
+          `Credential: \`${reminder.credentialName}\`\n` +
+          `Due date: ${formatted.dueDate}\n` +
+          `Repeat: ${formatted.repeat}\n` +
+          `${description ? `Note: ${description}\n` : ''}` +
+          `\nYou will receive a Telegram reminder when it is due.`,
+          { parse_mode: 'Markdown' }
+        );
+      } catch (error) {
+        this.setState(ctx.from.id, null);
+        await ctx.reply(`❌ Failed to create reminder: ${error.message}`);
+      }
+      return true;
+    }
+
     return false;
+  }
+
+  async startCreateReminder(ctx) {
+    // First, show available credentials
+    try {
+      const secrets = await oneclaw.listSecrets();
+      
+      if (secrets.length === 0) {
+        await ctx.reply(
+          `⏰ *Create Rotation Reminder*\n\n` +
+          `No credentials in vault yet. Add a credential first with /add.`
+        );
+        return;
+      }
+
+      let message = `⏰ *Create Rotation Reminder*\n\n`;
+      message += `Available credentials:\n\n`;
+      secrets.forEach((secret, index) => {
+        const name = secret.path.split('/').pop() || secret.path;
+        message += `${index + 1}. \`${name}\`\n`;
+      });
+      message += `\nEnter the credential name to create a reminder for:`;
+
+      this.setState(ctx.from.id, { step: 'remind_waiting_credential' });
+      
+      await ctx.reply(message, { parse_mode: 'Markdown' });
+    } catch (error) {
+      await ctx.reply(`❌ Error: ${error.message}`);
+    }
+  }
+
+  async listReminders(ctx) {
+    try {
+      const reminders = await reminderService.getReminders(ctx.from.id);
+      
+      if (reminders.length === 0) {
+        await ctx.reply(
+          `📋 *Your Reminders*\n\n` +
+          `No reminders set up yet.\n\n` +
+          `Use /remind to create your first rotation reminder.`
+        );
+        return;
+      }
+
+      let message = `📋 *Your Reminders* (${reminders.length})\n\n`;
+      
+      // Sort by due date
+      reminders.sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
+      
+      reminders.forEach((reminder, index) => {
+        const formatted = reminderService.formatReminder(reminder);
+        message += `${index + 1}. ${formatted.icon} \`${reminder.credentialName}\`\n`;
+        message += `   Due: ${formatted.dueDate} (${formatted.status})\n`;
+        message += `   Repeat: ${formatted.repeat}\n`;
+        if (reminder.description) {
+          message += `   Note: ${reminder.description}\n`;
+        }
+        message += '\n';
+      });
+
+      message += `Use /due to see overdue reminders.\n` +
+        `Tap a reminder in /reminders to manage it.`;
+
+      await ctx.reply(message, { parse_mode: 'Markdown' });
+    } catch (error) {
+      await ctx.reply(`❌ Error: ${error.message}`);
+    }
+  }
+
+  async showDueReminders(ctx) {
+    try {
+      const dueReminders = await reminderService.getDueReminders(ctx.from.id);
+      const activeReminders = await reminderService.getReminders(ctx.from.id, 'active');
+      
+      // Also show upcoming (within 7 days)
+      const now = new Date();
+      const weekLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      
+      const upcoming = activeReminders.filter(r => {
+        if (r.status !== 'active') return false;
+        const dueDate = new Date(r.dueDate);
+        return dueDate > now && dueDate <= weekLater;
+      });
+
+      let message = `📅 *Due & Upcoming Reminders*\n\n`;
+
+      if (dueReminders.length > 0) {
+        message += `🔴 *Overdue / Due Today:*\n`;
+        dueReminders.forEach((reminder, index) => {
+          const formatted = reminderService.formatReminder(reminder);
+          message += `${index + 1}. \`${reminder.credentialName}\` — ${formatted.status}\n`;
+        });
+        message += '\n';
+      } else {
+        message += `🔴 *Overdue / Due Today:* None\n\n`;
+      }
+
+      if (upcoming.length > 0) {
+        message += `🟡 *Due This Week:*\n`;
+        upcoming.forEach((reminder, index) => {
+          const formatted = reminderService.formatReminder(reminder);
+          message += `${index + 1}. \`${reminder.credentialName}\` — ${formatted.status}\n`;
+        });
+        message += '\n';
+      } else {
+        message += `🟡 *Due This Week:* None\n\n`;
+      }
+
+      if (dueReminders.length === 0 && upcoming.length === 0) {
+        message += `All caught up! ✅\n\n`;
+      }
+
+      message += `Use /reminders to see all reminders.`;
+
+      await ctx.reply(message, { parse_mode: 'Markdown' });
+    } catch (error) {
+      await ctx.reply(`❌ Error: ${error.message}`);
+    }
+  }
+
+  async showHealth(ctx) {
+    try {
+      const health = await healthService.calculateHealthScore(ctx.from.id);
+      const message = healthService.formatHealthScore(health);
+      await ctx.reply(message, { parse_mode: 'Markdown' });
+    } catch (error) {
+      await ctx.reply(`❌ Error calculating health score: ${error.message}`);
+    }
   }
 
   async addCredential(ctx, name, value) {
@@ -501,12 +1006,21 @@ class VaultPingBot {
     }
 
     console.log(`🚀 ${config.bot.name} is starting in ${config.env} mode...`);
+    
+    // Initialize reminder storage
+    const { reminderStorage } = await import('../services/reminderStorage.js');
+    await reminderStorage.initialize();
+    
+    // Start reminder scheduler
+    reminderService.startScheduler(this.bot);
+    
     await this.bot.start();
     console.log(`✅ ${config.bot.name} is running!`);
   }
 
   async stop() {
     if (this.bot) {
+      reminderService.stopScheduler();
       await this.bot.stop();
       console.log(`🛑 ${config.bot.name} stopped`);
     }

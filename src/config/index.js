@@ -22,7 +22,8 @@ export const config = {
   allowLocalFallback: process.env.ALLOW_LOCAL_FALLBACK === 'true',
 
   // Owner Telegram user ID (required for owner-only access)
-  ownerId: process.env.OWNER_TELEGRAM_ID ? parseInt(process.env.OWNER_TELEGRAM_ID, 10) : undefined,
+  // Use TELEGRAM_OWNER_ID as the environment variable name
+  ownerId: process.env.TELEGRAM_OWNER_ID ? parseInt(process.env.TELEGRAM_OWNER_ID, 10) : undefined,
 
   // 1Claw configuration
   oneclaw: {
@@ -47,12 +48,17 @@ export const config = {
 };
 
 export function validateConfig() {
+  // Validate owner ID is a valid numeric ID if provided
+  if (config.ownerId !== undefined && (isNaN(config.ownerId) || config.ownerId <= 0)) {
+    throw new Error('TELEGRAM_OWNER_ID must be a valid positive numeric Telegram user ID');
+  }
+
   // In production, token comes from 1Claw at runtime - don't require env var
   if (config.env === EnvMode.PRODUCTION) {
     // Owner ID is required in production
     if (!config.ownerId) {
       throw new Error(
-        'OWNER_TELEGRAM_ID not configured. Set it in environment variables for production.'
+        'TELEGRAM_OWNER_ID not configured. Set it in environment variables for production.'
       );
     }
     return true;

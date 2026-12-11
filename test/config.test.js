@@ -7,7 +7,7 @@ import assert from 'node:assert';
 process.env.NODE_ENV = 'development';
 process.env.ALLOW_LOCAL_FALLBACK = 'true';
 process.env.TELEGRAM_BOT_TOKEN = 'test-token';
-process.env.OWNER_TELEGRAM_ID = '123456789';
+process.env.TELEGRAM_OWNER_ID = '123456789';
 
 const { config, validateConfig, isDevelopment, isProduction, EnvMode, getOwnerId } = await import('../src/config/index.js');
 
