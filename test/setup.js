@@ -1,6 +1,6 @@
 // Test setup and utilities
 
-import { describe, it, before, after, mock } from 'node:test';
+import { mock } from 'node:test';
 import assert from 'node:assert';
 
 // Mock environment variables
@@ -18,6 +18,9 @@ export function createMockContext(overrides = {}) {
     from: { first_name: 'TestUser', id: 123456 },
     message: { text: '/start' },
     reply: async () => {},
+    api: {
+      deleteMessage: async () => {},
+    },
     ...overrides,
   };
 }
@@ -35,5 +38,8 @@ export function createMockOneClaw(responses = {}) {
       throw new Error('Secret not found');
     },
     isAvailable: async () => responses.isAvailable ?? false,
+    listSecrets: async () => responses.listSecrets ?? [],
+    setSecret: async () => responses.setSecret ?? true,
+    deleteSecret: async () => responses.deleteSecret ?? true,
   };
 }

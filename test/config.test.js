@@ -7,8 +7,9 @@ import assert from 'node:assert';
 process.env.NODE_ENV = 'development';
 process.env.ALLOW_LOCAL_FALLBACK = 'true';
 process.env.TELEGRAM_BOT_TOKEN = 'test-token';
+process.env.OWNER_TELEGRAM_ID = '123456789';
 
-const { config, validateConfig, isDevelopment, isProduction, EnvMode } = await import('../src/config/index.js');
+const { config, validateConfig, isDevelopment, isProduction, EnvMode, getOwnerId } = await import('../src/config/index.js');
 
 describe('config', () => {
   it('should default to development mode', () => {
@@ -28,13 +29,23 @@ describe('config', () => {
 
   it('should have correct bot configuration', () => {
     assert.strictEqual(config.bot.name, 'VaultPing');
-    assert.strictEqual(config.bot.commands.length, 3);
+    assert.strictEqual(config.bot.commands.length, 8);
     assert.ok(config.bot.commands.some(c => c.command === 'start'));
     assert.ok(config.bot.commands.some(c => c.command === 'help'));
     assert.ok(config.bot.commands.some(c => c.command === 'quote'));
+    assert.ok(config.bot.commands.some(c => c.command === 'dashboard'));
+    assert.ok(config.bot.commands.some(c => c.command === 'status'));
+    assert.ok(config.bot.commands.some(c => c.command === 'secrets'));
+    assert.ok(config.bot.commands.some(c => c.command === 'add'));
+    assert.ok(config.bot.commands.some(c => c.command === 'delete'));
   });
 
   it('should have correct 1Claw configuration', () => {
     assert.strictEqual(config.oneclaw.vaultPath, 'vaultping/telegram-bot-token');
+  });
+
+  it('should have owner ID configured', () => {
+    assert.strictEqual(config.ownerId, 123456789);
+    assert.strictEqual(getOwnerId(), 123456789);
   });
 });

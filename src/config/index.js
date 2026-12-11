@@ -21,6 +21,9 @@ export const config = {
   // Allow local fallback (must be explicitly enabled)
   allowLocalFallback: process.env.ALLOW_LOCAL_FALLBACK === 'true',
 
+  // Owner Telegram user ID (required for owner-only access)
+  ownerId: process.env.OWNER_TELEGRAM_ID ? parseInt(process.env.OWNER_TELEGRAM_ID, 10) : undefined,
+
   // 1Claw configuration
   oneclaw: {
     vaultPath: 'vaultping/telegram-bot-token',
@@ -34,6 +37,11 @@ export const config = {
       { command: 'start', description: 'Welcome message' },
       { command: 'help', description: 'Show available commands' },
       { command: 'quote', description: 'Get a random motivational quote' },
+      { command: 'dashboard', description: 'Show personal dashboard' },
+      { command: 'status', description: 'Check vault connection status' },
+      { command: 'secrets', description: 'List your credentials' },
+      { command: 'add', description: 'Add a new credential' },
+      { command: 'delete', description: 'Delete a credential' },
     ],
   },
 };
@@ -41,6 +49,12 @@ export const config = {
 export function validateConfig() {
   // In production, token comes from 1Claw at runtime - don't require env var
   if (config.env === EnvMode.PRODUCTION) {
+    // Owner ID is required in production
+    if (!config.ownerId) {
+      throw new Error(
+        'OWNER_TELEGRAM_ID not configured. Set it in environment variables for production.'
+      );
+    }
     return true;
   }
 
@@ -61,4 +75,8 @@ export function isProduction() {
 
 export function isDevelopment() {
   return config.env === EnvMode.DEVELOPMENT;
+}
+
+export function getOwnerId() {
+  return config.ownerId;
 }
