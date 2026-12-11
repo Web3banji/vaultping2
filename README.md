@@ -1,463 +1,320 @@
-# VaultPing
+# VaultPing 🔐
 
-![VaultPing](https://img.shields.io/badge/Telegram%20Bot-VaultPing-blue?logo=telegram)
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-green?logo=node.js)
-![1Claw](https://img.shields.io/badge/1Claw-Secure%20Secrets-purple)
-![License](https://img.shields.io/badge/License-ISC-yellow)
+### Your Personal Security Operations Assistant
 
-A private, owner-only Telegram bot for personal secret management using [1Claw](https://1claw.com).
+**VaultPing** is an owner-only Telegram security assistant powered by [1Claw](https://1claw.co). It helps individuals manage their credentials, maintain security hygiene, track credential rotation schedules, and understand the health of their personal digital environment.
 
-**Telegram Bot:** [@Vaultping_bot](https://t.me/Vaultping_bot)
+Instead of simply storing API keys and passwords, VaultPing helps you stay aware of the credentials you depend on and the security actions that need your attention.
 
----
-
-## Table of Contents
-
-- [What is VaultPing?](#what-is-vaultping)
-- [Why Secure Secret Management Matters](#why-secure-secret-management-matters)
-- [How 1Claw Powers VaultPing](#how-1claw-powers-vaultping)
-- [Commands](#commands)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Installation & Setup](#installation--setup)
-- [Environment Variables](#environment-variables)
-- [Running VaultPing](#running-vaultping)
-- [Testing](#testing)
-- [Security](#security)
-- [Current Project Status](#current-project-status)
-- [Future Improvements](#future-improvements)
-- [Contributing](#contributing)
-- [License](#license)
+**Telegram Bot:** [@Vaultping_bot](https://t.me/Vaultping_bot)  
+**GitHub:** [Web3banji/vaultping](https://github.com/Web3banji/vaultping)  
+**Powered by:** [1Claw](https://1claw.co)
 
 ---
 
-## What is VaultPing?
+## What Is VaultPing?
 
-**VaultPing** is a private Telegram bot that serves as a personal secret management assistant for individual developers. It allows you to securely store, retrieve, and manage your API keys, tokens, passwords, and development credentials through Telegram, with all secrets stored in a 1Claw encrypted vault.
+VaultPing is a personal security management assistant designed for developers, builders, and individuals who work with digital services, API keys, access tokens, passwords, and other sensitive credentials.
 
-### The Problem It Solves
+It combines secure credential management with reminders and security intelligence through a simple Telegram interface.
 
-Developers juggle many credentials: GitHub tokens, AWS keys, database passwords, API keys for various services. Common but unsafe practices include:
+VaultPing helps answer important questions:
 
-- Hardcoding credentials in source code
-- Storing them in `.env` files that accidentally get committed to GitHub
-- Sharing them in screenshots, logs, or chat messages
-- Scattering them across password managers, notes apps, and browser storage
+- What credentials am I currently managing?
+- Which credentials need attention?
+- When should I review or rotate a credential?
+- What is the current health of my credential environment?
+- Which security maintenance actions have I completed?
 
-**VaultPing provides a secure alternative:**
-- All credentials live in a 1Claw vault (encrypted, access-controlled)
-- Retrieve and manage them through a private Telegram interface
-- Credentials never appear in source code, logs, or version control
-- Owner-only access enforced by Telegram user ID
+The goal is to make personal credential management more organised, understandable, and proactive.
 
----
+## Core Features
 
-## Why Secure Secret Management Matters
+### 1. Secure Credential Management
 
-| Risk | Consequence |
-|------|-------------|
-| Credentials in GitHub | Anyone who clones the repo can hijack your services |
-| Credentials in logs | Anyone with log access can extract them |
-| Credentials in `.env` committed | Accidental public exposure |
-| Shared in chat/screenshot | Immediate compromise |
-| Scattered across tools | Hard to rotate, audit, or revoke |
+VaultPing integrates with 1Claw to manage sensitive credentials.
 
-VaultPing centralizes your credentials in one secure vault with a convenient Telegram interface.
+Users can:
 
----
+- Add credentials to their vault.
+- View stored credential names and references.
+- Delete credentials through a guided confirmation process.
+- Manage credentials without displaying their actual values in ordinary Telegram responses.
 
-## How 1Claw Powers VaultPing
+Credential values are managed through 1Claw rather than being stored in VaultPing's ordinary application data.
 
-1Claw is a **secrets management platform** that provides encrypted vaults for storing credentials. Here's the complete flow in VaultPing:
+### 2. Personal Security Health Score
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        VAULTPING STARTUP                        │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  1. Application starts (npm start)                              │
-│           │                                                     │
-│           ▼                                                     │
-│  2. Reads NODE_ENV                                              │
-│     ├── production ──────────────────────► MUST use 1Claw       │
-│     └── development ───────────────────► Try 1Claw, then .env  │
-│           │                    (only if ALLOW_LOCAL_FALLBACK)   │
-│           ▼                                                     │
-│  3. Calls 1Claw CLI:                                            │
-│     1claw --api-url https://api.1claw.co                        │
-│       secret get vaultping/telegram-bot-token --json           │
-│           │                                                     │
-│           ▼                                                     │
-│  4. 1Claw returns encrypted token (if authenticated)            │
-│           │                                                     │
-│           ▼                                                     │
-│  5. Application parses JSON, extracts token value               │
-│           │                                                     │
-│           ▼                                                     │
-│  6. Initializes grammY Bot with retrieved token                 │
-│           │                                                     │
-│           ▼                                                     │
-│  7. Starts long polling — bot is live!                          │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+VaultPing evaluates the hygiene and maintenance status of your credential environment.
 
-### Credential Operations Flow
+The health scoring system produces a score from 0 to 100 and provides an explanation of the factors affecting it.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      CREDENTIAL OPERATIONS                      │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  LIST (/secrets)                                                │
-│  1claw --api-url https://api.1claw.co                           │
-│    secret list --json                                           │
-│    → Returns metadata only (no values)                          │
-│                                                                 │
-│  ADD (/add)                                                     │
-│  1claw --api-url https://api.1claw.co                           │
-│    secret set vaultping/<name> --stdin                          │
-│    → Reads secret value from stdin (secure)                     │
-│                                                                 │
-│  DELETE (/delete)                                               │
-│  1claw --api-url https://api.1claw.co                           │
-│    secret delete vaultping/<name> --yes                         │
-│    → Soft-deletes with confirmation                             │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+Health classifications:
 
-### Key Security Properties
+| Score | Classification |
+|---|---|
+| 90–100 | Excellent |
+| 75–89 | Good |
+| 60–74 | Needs Attention |
+| 40–59 | At Risk |
+| 0–39 | Critical |
 
-| Property | Implementation |
-|----------|----------------|
-| Credentials never in source code | Retrieved at runtime from 1Claw |
-| Credentials never in logs | Only "✓ Telegram token loaded" appears |
-| Credentials never in `.env` (production) | Production fails if 1Claw unavailable |
-| No silent fallbacks | Production **requires** 1Claw |
-| Secure input for new credentials | Uses `--stdin` to avoid command-line exposure |
-| Owner-only access | Enforced by Telegram numeric user ID |
-| Cross-platform CLI execution | Handles Windows `.cmd` and Unix executables |
+The assessment considers available credential and reminder metadata, including overdue maintenance, upcoming reviews, and incomplete credential information.
+
+VaultPing also explains recommended actions so users can understand what needs attention.
+
+An insufficient-data state is used when there is not enough information to establish a meaningful assessment.
+
+**Important:** The health score measures credential-management hygiene. It does not prove that a credential is valid, uncompromised, or free from exposure.
+
+### 3. Credential Rotation Reminders
+
+VaultPing helps users maintain credential review and rotation schedules.
+
+Users can:
+
+- Create reminders for credentials.
+- Set due dates and repeat intervals.
+- View active reminders.
+- Identify overdue and upcoming reminders.
+- Snooze reminders.
+- Mark a rotation as completed.
+- Cancel reminders.
+
+The reminder scheduler checks for due reminders automatically and sends Telegram notifications.
+
+Marking a credential as rotated records the user's confirmation. It does not automatically modify or replace the actual credential in 1Claw.
+
+### 4. Personal Security Dashboard
+
+The `/dashboard` command provides a quick overview of the user's security environment.
+
+It brings together:
+
+- Vault status.
+- Credential count.
+- Active reminder information.
+- Personal Security Health Score.
+- Overdue and upcoming maintenance indicators.
+
+### 5. Owner-Only Access
+
+VaultPing is designed for one configured Telegram owner.
+
+It uses the owner's numeric Telegram user ID for authorization.
+
+Unauthorized users cannot use the protected bot commands or access the owner's credential-management functions.
+
+### 6. Security Activity and Maintenance
+
+VaultPing brings credential management and scheduled maintenance into one place, helping users keep track of important security actions without needing to remember every review date manually.
 
 ---
 
-## Commands
+## Telegram Commands
 
-| Command | Description | Access |
-|---------|-------------|--------|
-| `/start` | Welcome message with bot introduction | Owner |
-| `/help` | Shows all available commands (Markdown formatted) | Owner |
-| `/quote` | Returns a random motivational quote | Owner |
-| `/dashboard` | Personal dashboard with vault status & shortcuts | Owner |
-| `/status` | Detailed vault connection status | Owner |
-| `/secrets` | List credential names and safe metadata only | Owner |
-| `/add` | Guided interaction to add a new credential | Owner |
-| `/delete` | Select and confirm deletion of a credential | Owner |
+| Command | Description |
+|---|---|
+| `/start` | Start VaultPing |
+| `/help` | View available commands |
+| `/quote` | Receive a motivational quote |
+| `/dashboard` | View your personal security dashboard |
+| `/health` | View your Personal Security Health Score |
+| `/status` | Check integration and vault status |
+| `/secrets` | List stored credential names |
+| `/add` | Add a credential |
+| `/delete` | Delete a credential with confirmation |
+| `/remind` | Create a credential reminder |
+| `/reminders` | View your reminders |
+| `/due` | View overdue and upcoming reminders |
+| `/cancel` | Cancel an active guided conversation |
 
-**Try it now:** [@Vaultping_bot](https://t.me/Vaultping_bot)
-
-> ⚠️ All commands require owner authorization. Unauthorized users receive a polite rejection message.
+Reminder notifications also include interactive actions for managing reminder status.
 
 ---
 
 ## Technology Stack
 
-| Technology | Role | Version |
-|------------|------|---------|
-| **Node.js** | JavaScript runtime | 18+ |
-| **JavaScript (ESM)** | Application language | ES2022+ |
-| **grammY** | Telegram bot framework | ^1.30.0 |
-| **1Claw CLI** | Secure secret retrieval | 0.63.6 |
-| **dotenv** | Local development config | ^16.4.5 |
-| **Node Test Runner** | Built-in testing | Native |
+VaultPing uses:
 
----
+- **Node.js** — Application runtime.
+- **JavaScript** — Application implementation.
+- **grammY** — Telegram Bot framework.
+- **1Claw** — Credential and secret management.
+- **dotenv** — Environment configuration.
+- **JSON-based local storage** — Reminder metadata persistence.
 
-## Project Structure
+## Architecture
+
+VaultPing keeps credential storage separate from its application workflows.
 
 ```text
-vaultping/
-├── src/
-│   ├── index.js                 # Entry point, graceful shutdown
-│   ├── config/
-│   │   └── index.js             # Configuration (dev/prod, 1Claw, validation, owner ID)
-│   ├── services/
-│   │   ├── oneclaw.js           # 1Claw CLI integration (list, get, set, delete, Windows + Unix)
-│   │   └── quotes.js            # Motivational quotes (15 quotes)
-│   └── bot/
-│       └── index.js             # Telegram bot logic, commands, middleware, conversations
-├── test/
-│   ├── setup.js                 # Test utilities, mocks
-│   ├── config.test.js           # Config validation tests (6 tests)
-│   ├── quotes.test.js           # Quotes service tests (4 tests)
-│   ├── oneclaw.test.js          # 1Claw service tests (5 tests)
-│   └── bot.test.js              # Bot initialization & command tests (15 tests)
-├── .env.example                 # Environment template (no real secrets)
-├── .gitignore                   # Excludes node_modules, .env, logs
-├── package.json                 # Dependencies, scripts, metadata
-└── README.md                    # This file
+                 TELEGRAM USER
+                       |
+                       v
+                VAULTPING BOT
+                  (grammY)
+                       |
+          +------------+-------------+
+          |            |             |
+          v            v             v
+     Credential     Reminder      Security
+     Management     Service       Health
+          |            |             |
+          v            v             v
+       1Claw       Local JSON     Health Score
+       Vault        Storage       Calculation
+          |
+          v
+     Secure Credential
+        Management
 ```
 
-### Key Files Explained
+The Telegram bot acts as the interaction layer.
 
-| File | Purpose |
-|------|---------|
-| `src/index.js` | Bootstraps the bot, handles SIGINT/SIGTERM for graceful shutdown |
-| `src/config/index.js` | Central config: distinguishes dev/prod, validates, manages 1Claw path, owner ID |
-| `src/services/oneclaw.js` | Spawns 1Claw CLI, parses JSON output, handles cross-platform paths, secure stdin input |
-| `src/services/quotes.js` | Simple in-memory quote storage with random selection |
-| `src/bot/index.js` | grammY bot setup: commands, middleware (logging, auth), conversations, error handling |
+The credential service communicates with 1Claw, while the reminder service maintains scheduling metadata locally. The health service evaluates available metadata and produces a security hygiene assessment.
+
+Actual credential values are not required for health score calculations.
 
 ---
 
-## Installation & Setup
+## Installation and Setup
 
-### Prerequisites
+### Requirements
 
-- **Node.js 18+** — [Download](https://nodejs.org/)
-- **1Claw CLI** — `npm install -g @1claw/cli`
-- **Telegram Bot Token** — Create via [@BotFather](https://t.me/BotFather)
-- **Your Telegram User ID** — Get from [@userinfobot](https://t.me/userinfobot)
+- Node.js 24 or compatible Node.js runtime.
+- npm.
+- A Telegram bot created through [@BotFather](https://t.me/BotFather).
+- 1Claw CLI installed and configured.
+- A 1Claw vault for credential management.
 
-### Step-by-Step
+### 1. Clone the repository
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Web3banji/vaultping.git
 cd vaultping
+```
 
-# 2. Install dependencies
+### 2. Install dependencies
+
+```bash
 npm install
-
-# 3. Authenticate with 1Claw (one-time)
-1claw login
-# Enter your email, approve in browser
-
-# 4. Create and link a vault for this project
-1claw vault create vaultping
-1claw vault link <vault-id-from-previous-command>
-
-# 5. Store your Telegram bot token securely
-# Replace YOUR_BOT_TOKEN with the token from @BotFather
-echo "YOUR_BOT_TOKEN" | 1claw secret set vaultping/telegram-bot-token --stdin
-
-# 6. Verify the token is stored
-1claw secret get vaultping/telegram-bot-token --json
-
-# 7. Set your owner Telegram ID
-export OWNER_TELEGRAM_ID=your_numeric_user_id
 ```
 
-### For Local Development Only
+### 3. Configure environment variables
 
-If you want to run without 1Claw during development:
+Create a `.env` file using `.env.example` as your reference.
+
+Required configuration includes:
+
+```env
+NODE_ENV=development
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
+TELEGRAM_OWNER_ID=your_numeric_telegram_user_id
+```
+
+Never commit your real `.env` file or expose your Telegram bot token.
+
+### 4. Configure 1Claw
+
+Authenticate with the 1Claw CLI and configure the vault used by VaultPing.
+
+The application uses the 1Claw integration to retrieve and manage credentials.
+
+Production operation requires a functioning 1Claw account and available API access.
+
+### 5. Start VaultPing
 
 ```bash
-# Copy the template
-cp .env.example .env
-
-# Edit .env and add your token and owner ID
-# TELEGRAM_BOT_TOKEN=your_bot_token_here
-# OWNER_TELEGRAM_ID=your_numeric_user_id
-
-# Run with explicit opt-in (required!)
-ALLOW_LOCAL_FALLBACK=true npm run dev
+node src/index.js
 ```
 
-> ⚠️ **Never** use `ALLOW_LOCAL_FALLBACK=true` in production. Production mode **requires** 1Claw and `OWNER_TELEGRAM_ID`.
-
----
-
-## Environment Variables
-
-| Variable | Required | Mode | Description |
-|----------|----------|------|-------------|
-| `NODE_ENV` | No | Both | `development` (default) or `production` |
-| `TELEGRAM_BOT_TOKEN` | Dev only | Development | Bot token for local fallback |
-| `OWNER_TELEGRAM_ID` | **Yes** | **Production** | Your numeric Telegram user ID |
-| `ALLOW_LOCAL_FALLBACK` | Dev only | Development | Must be `true` to enable `.env` token |
-| `ONECLAW_API_URL` | No | Both | Custom 1Claw API endpoint (default: `https://api.1claw.co`) |
-
-### How It Works
-
-- **Production (`NODE_ENV=production`):** Token **must** come from 1Claw. `OWNER_TELEGRAM_ID` required. No fallback. Fails fast if unavailable.
-- **Development (`NODE_ENV=development`):** Tries 1Claw first. Only falls back to `.env` if `ALLOW_LOCAL_FALLBACK=true` is explicitly set.
-- **Never hardcoded:** The token is never written in source code.
-
----
-
-## Running VaultPing
+Development fallback, when explicitly enabled and supported by the application configuration:
 
 ```bash
-# Production (uses 1Claw, requires OWNER_TELEGRAM_ID)
-NODE_ENV=production OWNER_TELEGRAM_ID=123456789 npm start
-
-# Development with auto-reload (requires ALLOW_LOCAL_FALLBACK=true)
-ALLOW_LOCAL_FALLBACK=true TELEGRAM_BOT_TOKEN=xxx OWNER_TELEGRAM_ID=123456789 npm run dev
-
-# Run tests
-npm test
+NODE_ENV=development ALLOW_LOCAL_FALLBACK=true node src/index.js
 ```
 
-### Available Scripts (from `package.json`)
-
-| Script | Command | Description |
-|--------|---------|-------------|
-| `start` | `node src/index.js` | Production start |
-| `dev` | `node --watch src/index.js` | Development with file watching |
-| `test` | `node --test test/*.test.js` | Run all unit tests |
+Local fallback is intended for development and testing. It must not silently replace production 1Claw integration.
 
 ---
 
 ## Testing
 
-```bash
-# Run all tests
-npm test
+Run the automated test suite:
 
-# Run specific test file
-node --test test/config.test.js
-node --test test/quotes.test.js
-node --test test/oneclaw.test.js
-node --test test/bot.test.js
+```bash
+npm test
 ```
 
-### Test Coverage
+The latest reported development test run completed with:
 
-| Suite | Tests | Type | What It Verifies |
-|-------|-------|------|------------------|
-| Config | 6 | Unit (mocked) | Env detection, validation, fallback logic, owner ID |
-| Quotes | 4 | Unit | Random selection, variety, immutability |
-| OneClaw | 5 | Unit (mocked) | Vault path, CLI error handling, new methods (list, set, delete) |
-| Bot | 15 | Unit (mocked) | Initialization, token, middleware, auth, commands, conversations |
+- 121 tests passing.
+- 0 tests failing.
+- Coverage across configuration, bot commands, credential integration, reminders, health scoring, and notification reliability.
 
-### Important: Test Limitations
-
-- **All tests use mocked dependencies** — they do not call real 1Claw or Telegram APIs
-- **Mocked tests ≠ live integration proof** — passing tests only verify internal logic
-- **Live verification requires** running the bot and sending Telegram commands manually
+Automated tests use mocked or local test environments where appropriate. Passing tests do not by themselves establish successful live Telegram delivery or live 1Claw operations.
 
 ---
 
-## Security
+## Security Principles
 
-### Practices Enforced by VaultPing
+VaultPing is built around a few important principles:
 
-✅ **No hardcoded secrets** — Credentials retrieved from 1Claw at runtime  
-✅ **No secrets in logs** — Only "✓ Telegram token loaded" appears  
-✅ **No `.env` in version control** — `.gitignore` excludes `.env` and `.env.local`  
-✅ **Production requires 1Claw** — No silent fallback to insecure sources  
-✅ **Explicit dev fallback** — `ALLOW_LOCAL_FALLBACK=true` must be set manually  
-✅ **Owner-only access** — Enforced by numeric Telegram user ID  
-✅ **Secure credential input** — Uses `--stdin` to avoid command-line exposure  
-✅ **Message deletion** — Deletes user's secret value message after `/add`  
-✅ **Confirmation required** — `/delete` requires explicit "yes" confirmation  
-✅ **Cross-platform CLI safety** — Uses `spawn` with proper Windows `.cmd` handling  
-
-### Your Responsibility
-
-- 🔒 Never commit real tokens to GitHub
-- 🔒 Never share tokens in screenshots, issues, or chat
-- 🔒 Never publish `.env` files containing credentials
-- 🔒 Rotate tokens if accidentally exposed (`1claw secret rotate vaultping/<name> --generate`)
-- 🔒 Use `1claw logout` on shared machines
-- 🔒 Keep your `OWNER_TELEGRAM_ID` private
+1. **Keep secrets protected:** Actual credential values belong in 1Claw, not ordinary application storage.
+2. **Owner-only access:** Only the configured Telegram owner should access protected functions.
+3. **No accidental exposure:** Credential values must not appear in ordinary bot responses, application logs, or error messages.
+4. **Separate metadata from secrets:** Reminder records and health assessments use credential references and metadata rather than copying secret values.
+5. **Explicit credential management:** Completing a reminder does not automatically rotate, revoke, or overwrite a credential.
+6. **Safe production configuration:** Development fallbacks must not silently become production storage mechanisms.
 
 ---
 
-## Current Project Status
+## Current Development Status
 
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Telegram bot commands (`/start`, `/help`, `/quote`) | ✅ Implemented | Code complete |
-| Owner-only authorization | ✅ Implemented | Numeric user ID enforcement |
-| `/dashboard` — personal dashboard | ✅ Implemented | Vault status, credential count, shortcuts |
-| `/status` — vault connection status | ✅ Implemented | Distinguishes auth states |
-| `/secrets` — credential inventory | ✅ Implemented | Lists metadata only, no values |
-| `/add` — guided credential creation | ✅ Implemented | Multi-step with secure stdin input |
-| `/delete` — credential deletion | ✅ Implemented | Selection + confirmation |
-| 1Claw secret retrieval | ✅ Implemented | Cross-platform CLI integration |
-| Configuration (dev/prod separation) | ✅ Implemented | Explicit fallback controls |
-| Graceful shutdown (SIGINT/SIGTERM) | ✅ Implemented | Clean bot.stop() |
-| Unit tests (30 passing) | ✅ Passing | All mocked, no live calls |
-| Live Telegram integration | ⚠️ Awaiting verification | Bot runs, needs end-to-end test |
-| 1Claw cloud vault operations | ⚠️ API billing issue | Local vault available as alternative |
+VaultPing currently includes:
 
-### What Works
+- Owner-only Telegram bot access.
+- 1Claw credential management integration.
+- Guided credential creation and deletion.
+- Credential listing.
+- Personal Security Health Score.
+- Security dashboard.
+- Credential rotation reminders.
+- Automated reminder scheduling.
+- Interactive reminder actions.
+- Local reminder persistence.
+- Automated tests.
 
-- Bot starts in production mode, retrieves token from 1Claw (when API available)
-- Bot starts in development mode with explicit local fallback
-- All commands registered and handlers implemented
-- Conversation flows for `/add` and `/delete` work correctly
-- Tests pass with mocked dependencies
+Live production verification remains dependent on valid Telegram credentials and available 1Claw service access.
 
-### What Needs Live Verification
+### Future Development
 
-- Send `/start` to [@Vaultping_bot](https://t.me/Vaultping_bot) → confirm welcome message
-- Send `/dashboard` → confirm vault status display
-- Send `/status` → confirm detailed status
-- Send `/secrets` → confirm credential listing
-- Send `/add` → test guided credential creation
-- Send `/delete` → test selection and confirmation
-- Verify unauthorized users are rejected
+Planned areas of expansion include:
+
+- Credential exposure monitoring.
+- GitHub repository secret scanning.
+- Credential dependency mapping.
+- Security incident response workflows.
+- Personal account recovery readiness.
+- More advanced personal security intelligence.
+
+These are future capabilities, not claims about currently implemented functionality.
 
 ---
 
-## Future Improvements
+## Project Vision
 
-- [ ] Add credential categories/tags for better organization
-- [ ] Implement credential search/filter
-- [ ] Add credential rotation reminders
-- [ ] Support for 1Claw local vault as fallback
-- [ ] Structured logging (JSON output option)
-- [ ] Health check endpoint for monitoring
-- [ ] Webhook mode for serverless deployment
-- [ ] Rate limiting per user
-- [ ] Persistent session storage for conversations
-- [ ] Dockerfile for containerized deployment
-- [ ] CI/CD pipeline with automated testing
-- [ ] Better error recovery for network interruptions
-- [ ] Operational metrics (commands processed, latency)
+VaultPing aims to make personal security maintenance easier and more proactive.
+
+It is not simply a place to keep API keys. It is an assistant that helps people understand the credentials they depend on, organise their security responsibilities, and take action before small maintenance issues become bigger problems.
+
+**VaultPing — Know what you depend on. Protect what matters.**
 
 ---
 
-## Contributing
+## Links
 
-Contributions are welcome! Here's how to help:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Make your changes
-4. Run tests (`npm test`)
-5. Submit a pull request
-
-### Guidelines
-
-- Keep changes small and focused
-- Add tests for new functionality
-- Follow existing code style (ESM, async/await)
-- Update README if behavior changes
-
----
-
-## License
-
-This project is licensed under the **ISC License** — see `package.json` for details.
-
----
-
-## Quick Reference
-
-| Action | Command |
-|--------|---------|
-| Install deps | `npm install` |
-| Start production | `NODE_ENV=production OWNER_TELEGRAM_ID=xxx npm start` |
-| Start dev | `ALLOW_LOCAL_FALLBACK=true npm run dev` |
-| Run tests | `npm test` |
-| View bot | [@Vaultping_bot](https://t.me/Vaultping_bot) |
-| 1Claw docs | [1claw.com/docs](https://1claw.com/docs) |
-| grammY docs | [grammy.dev](https://grammy.dev) |
-
----
-
-*Built for the 1Claw Creator Contest — demonstrating secure secret management in a personal Telegram assistant.*
+- **Telegram:** [@Vaultping_bot](https://t.me/Vaultping_bot)
+- **GitHub Repository:** [Web3banji/vaultping](https://github.com/Web3banji/vaultping)
+- **1Claw:** [https://1claw.co](https://1claw.co)
