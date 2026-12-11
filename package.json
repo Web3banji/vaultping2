@@ -1,0 +1,26 @@
+{
+  "name": "vaultping",
+  "version": "1.0.0",
+  "description": "Telegram bot demonstrating 1Claw secret management",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "1claw",
+    "secrets"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "grammy": "^1.30.0"
+  },
+  "devDependencies": {
+    "dotenv": "^16.4.5"
+  }
+}
